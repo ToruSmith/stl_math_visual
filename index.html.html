@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>STL 分解數學原理視覺化</title>
+    <style>
+        :root {
+            --color-bg: #f8f9fa;
+            --color-card: #ffffff;
+            --color-text-primary: #2d3436;
+            --color-text-secondary: #636e72;
+            --color-border: #dfe6e9;
+            --color-info: #0984e3;
+            --color-info-bg: #e1f5fe;
+            --color-success: #00b894;
+            --color-danger: #d63031;
+            --border-radius: 8px;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { 
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; 
+            background-color: var(--color-bg);
+            color: var(--color-text-primary);
+            line-height: 1.5;
+            padding: 20px;
+        }
+        
+        .container { max-width: 800px; margin: 0 auto; }
+
+        /* 導覽列 */
+        .nav { display: flex; gap: 8px; margin-bottom: 20px; flex-wrap: wrap; }
+        .nav button { 
+            font-size: 13px; padding: 8px 16px; border-radius: 20px; 
+            border: 1px solid var(--color-border); background: var(--color-card); 
+            color: var(--color-text-secondary); cursor: pointer; transition: 0.2s;
+        }
+        .nav button.active { 
+            background: var(--color-info); color: white; border-color: var(--color-info);
+        }
+
+        /* 區塊樣式 */
+        .panel { display: none; animation: fadeIn 0.3s; }
+        .panel.show { display: block; }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+        .card { 
+            background: var(--color-card); border-radius: var(--border-radius); 
+            padding: 18px; margin-bottom: 15px; box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+        }
+        .title { font-size: 16px; font-weight: 600; margin-bottom: 12px; color: var(--color-info); }
+        
+        .insight { 
+            border-left: 4px solid var(--color-info); padding: 12px; 
+            font-size: 13px; color: var(--color-text-secondary); 
+            margin: 15px 0; background: var(--color-info-bg); border-radius: 0 4px 4px 0;
+        }
+
+        /* 表格優化 */
+        .table-container { overflow-x: auto; }
+        .table { width: 100%; border-collapse: collapse; font-size: 13px; margin: 10px 0; }
+        .table th { 
+            background: #f1f2f6; padding: 10px; text-align: center; 
+            border-bottom: 2px solid var(--color-border); color: var(--color-text-secondary);
+        }
+        .table td { padding: 10px; text-align: center; border-bottom: 1px solid var(--color-border); }
+        .table tr:last-child td { border-bottom: none; }
+        
+        /* 高亮顏色 */
+        .hl-blue { color: var(--color-info); font-weight: 600; }
+        .hl-red { color: var(--color-danger); font-weight: 600; }
+        .hl-green { color: var(--color-success); font-weight: 600; }
+        .row-hl { background: rgba(9, 132, 227, 0.05); }
+
+        /* 計算細節 */
+        .calc-box { 
+            background: #2d3436; color: #dfe6e9; border-radius: var(--border-radius); 
+            padding: 15px; margin: 10px 0; font-family: monospace; font-size: 13px;
+        }
+        .weight-bar { 
+            height: 10px; border-radius: 5px; background: var(--color-info); 
+            display: inline-block; vertical-align: middle; 
+        }
+
+        input[type="number"] {
+            width: 100%; padding: 8px; border: 1px solid var(--color-border);
+            border-radius: 4px; font-size: 14px; margin-top: 5px;
+        }
+        .btn-calc {
+            width: 100%; padding: 12px; background: var(--color-info);
+            color: white; border: none; border-radius: var(--border-radius);
+            font-size: 15px; font-weight: 600; cursor: pointer; margin-top: 10px;
+        }
+        .btn-calc:hover { opacity: 0.9; }
+    </style>
+</head>
+<body>
+
+<div class="nav" id="nav">
+  <button class="active" onclick="show(0)">① 差分是什麼</button>
+  <button onclick="show(1)">② 移動平均</button>
+  <button onclick="show(2)">③ Loess加權</button>
+  <button onclick="show(3)">④ STL完整步驟</button>
+  <button onclick="show(4)">⑤ 你來算看看</button>
+</div>
+
+<!-- Panel 0: 差分 -->
+<div class="panel show" id="p0">
+  <div class="title">先搞懂「差分」：時序分析最基礎的運算</div>
+  <div class="insight">差分就是「相鄰兩個月的差值」。目的是把上升趨勢去掉，讓序列變平穩。</div>
+  <div class="step-row">
+    <div class="step-num">例</div>
+    <div class="step-body">
+      <div style="font-size:12px;color:var(--color-text-secondary);margin-bottom:8px">假設門診人數如下：</div>
+      <table class="table">
+        <tr><th>月份</th><th>門診人數</th><th>一階差分（這月-上月）</th></tr>
+        <tr><td>1月</td><td>1200</td><td class="hl-gray">—（第一筆沒有）</td></tr>
+        <tr><td>2月</td><td>1250</td><td class="hl-blue">1250 − 1200 = <b>+50</b></td></tr>
+        <tr><td>3月</td><td>1380</td><td class="hl-blue">1380 − 1250 = <b>+130</b></td></tr>
+        <tr><td>4月</td><td>1320</td><td class="hl-blue">1320 − 1380 = <b>−60</b></td></tr>
+        <tr><td>5月</td><td>1400</td><td class="hl-blue">1400 − 1320 = <b>+80</b></td></tr>
+      </table>
+      <div class="insight" style="margin-top:10px">原始序列：1200→1250→1380→1320→1400（有上升趨勢）<br>差分後：+50, +130, −60, +80（在0附近跳動，趨勢消失了）</div>
+    </div>
+  </div>
+  <div class="title">為什麼需要差分？</div>
+  <div class="card">
+    <div style="font-size:12px;color:var(--color-text-secondary);line-height:1.8">
+      ARIMA 模型需要序列「平穩」才能正確預測。<br>
+      平穩 = 均值不隨時間改變。<br><br>
+      <span style="font-weight:500">問題：</span>門診資料從1200增加到1800，均值一直在變 → 非平穩<br>
+      <span style="font-weight:500">解法：</span>差分後，每個月的「變化量」大約在固定範圍 → 平穩<br><br>
+      <span style="font-weight:500">d=1</span>：做一次差分（大多數情況夠用）<br>
+      <span style="font-weight:500">d=2</span>：做兩次差分（趨勢加速時才需要）
+    </div>
+  </div>
+  <div class="title">互動：試試二階差分</div>
+  <div class="calc-box">
+    <div style="font-size:12px;color:var(--color-text-secondary);margin-bottom:8px">一階差分結果：+50, +130, −60, +80</div>
+    <div style="font-size:12px;color:var(--color-text-secondary);margin-bottom:4px">二階差分（對一階差分再做一次差分）：</div>
+    <div style="font-size:13px;line-height:2">
+      130 − 50 = <span class="hl-green">+80</span><br>
+      −60 − 130 = <span class="hl-red">−190</span><br>
+      80 − (−60) = <span class="hl-green">+140</span>
+    </div>
+    <div class="insight" style="margin-top:8px">二階差分的值變化更劇烈，通常一階差分就夠了。只有趨勢是「加速型」（如指數成長）才需要 d=2。</div>
+  </div>
+</div>
+
+<!-- Panel 1: 移動平均 -->
+<div class="panel" id="p1">
+  <div class="title">移動平均：最直觀的平滑方法</div>
+  <div class="insight">移動平均是 STL 的前身，先搞懂它，才能理解為什麼需要 Loess。</div>
+  <div class="step-row">
+    <div class="step-num">概念</div>
+    <div class="step-body">
+      <div style="font-size:12px;color:var(--color-text-secondary)">視窗大小 = 3，計算每個月「前後3個月的平均」：</div>
+    </div>
+  </div>
+  <table class="table" style="margin-bottom:12px">
+    <tr><th>月份</th><th>原始值</th><th>視窗內的值</th><th>移動平均</th></tr>
+    <tr><td>1月</td><td>1200</td><td class="hl-gray">—</td><td class="hl-gray">—</td></tr>
+    <tr class="row-hl"><td>2月</td><td>1250</td><td>1200, <b>1250</b>, 1380</td><td class="hl-blue">(1200+1250+1380)÷3 = <b>1277</b></td></tr>
+    <tr class="row-hl"><td>3月</td><td>1380</td><td>1250, <b>1380</b>, 1320</td><td class="hl-blue">(1250+1380+1320)÷3 = <b>1317</b></td></tr>
+    <tr class="row-hl"><td>4月</td><td>1320</td><td>1380, <b>1320</b>, 1400</td><td class="hl-blue">(1380+1320+1400)÷3 = <b>1367</b></td></tr>
+    <tr><td>5月</td><td>1400</td><td class="hl-gray">—</td><td class="hl-gray">—</td></tr>
+  </table>
+  <div class="card">
+    <div style="font-size:13px;font-weight:500;margin-bottom:8px">移動平均的問題</div>
+    <div style="font-size:12px;color:var(--color-text-secondary);line-height:1.8">
+      ❌ <b>兩端沒有值</b>：第1個月和最後1個月算不出來<br>
+      ❌ <b>所有鄰居權重相同</b>：距離很遠的月份和很近的月份一樣重要，不合理<br>
+      ❌ <b>對異常值敏感</b>：某個月突然暴跌，整個視窗內的均值都被拉偏<br>
+      ✅ <b>概念簡單</b>：這就是為什麼教科書先教這個
+    </div>
+  </div>
+  <div class="insight">Loess 解決了這三個問題。下一個頁籤說明 Loess 如何加權。</div>
+</div>
+
+<!-- Panel 2: Loess加權 -->
+<div class="panel" id="p2">
+  <div class="title">Loess：距離越近，影響越大</div>
+  <div class="insight">Loess 的核心思想：計算第 i 個點的趨勢值時，給「離 i 越近的點」更高的權重，讓它們的影響更大。</div>
+  <div class="step-row">
+    <div class="step-num">1</div>
+    <div class="step-body">
+      <div style="font-size:13px;font-weight:500;margin-bottom:4px">計算距離</div>
+      <div style="font-size:12px;color:var(--color-text-secondary)">以「計算第3月的趨勢值」為例（視窗=5）：</div>
+      <table class="table" style="margin:8px 0">
+        <tr><th>月份</th><th>距離第3月有幾格</th><th>相對距離（÷最遠距離）</th></tr>
+        <tr><td>1月</td><td>|1−3| = 2</td><td>2÷2 = 1.00（最遠）</td></tr>
+        <tr><td>2月</td><td>|2−3| = 1</td><td>1÷2 = 0.50</td></tr>
+        <tr class="row-hl"><td><b>3月</b>（目標）</td><td>0</td><td>0÷2 = 0.00（最近）</td></tr>
+        <tr><td>4月</td><td>1</td><td>0.50</td></tr>
+        <tr><td>5月</td><td>2</td><td>1.00（最遠）</td></tr>
+      </table>
+    </div>
+  </div>
+  <div class="step-row">
+    <div class="step-num">2</div>
+    <div class="step-body">
+      <div style="font-size:13px;font-weight:500;margin-bottom:4px">計算權重（用三次方函數）</div>
+      <div style="font-size:12px;color:var(--color-text-secondary);margin-bottom:8px">權重公式：w = (1 − 相對距離³)³</div>
+      <table class="table" style="margin:8px 0">
+        <tr><th>月份</th><th>相對距離 d</th><th>計算過程</th><th>權重 w</th><th>視覺化</th></tr>
+        <tr><td>1月</td><td>1.00</td><td>(1−1.0³)³ = 0³ = 0</td><td class="hl-gray"><b>0.00</b></td><td><span class="weight-bar" style="width:0px"></span></td></tr>
+        <tr><td>2月</td><td>0.50</td><td>(1−0.5³)³ = (0.875)³</td><td class="hl-blue"><b>0.67</b></td><td><span class="weight-bar" style="width:54px"></span></td></tr>
+        <tr class="row-hl"><td><b>3月</b></td><td>0.00</td><td>(1−0³)³ = 1³ = 1</td><td class="hl-blue"><b>1.00</b></td><td><span class="weight-bar" style="width:80px"></span></td></tr>
+        <tr><td>4月</td><td>0.50</td><td>同2月</td><td class="hl-blue"><b>0.67</b></td><td><span class="weight-bar" style="width:54px"></span></td></tr>
+        <tr><td>5月</td><td>1.00</td><td>同1月</td><td class="hl-gray"><b>0.00</b></td><td><span class="weight-bar" style="width:0px"></span></td></tr>
+      </table>
+      <div class="insight">最遠的點權重 = 0，等於完全忽略。最近的點（自己）權重 = 1，影響最大。</div>
+    </div>
+  </div>
+  <div class="step-row">
+    <div class="step-num">3</div>
+    <div class="step-body">
+      <div style="font-size:13px;font-weight:500;margin-bottom:4px">加權平均</div>
+      <div class="calc-box">
+        <div style="font-size:12px;color:var(--color-text-secondary);margin-bottom:6px">假設資料：1月=1200, 2月=1250, 3月=1380, 4月=1320, 5月=1400</div>
+        <div style="font-size:13px;line-height:2">
+          加權總和 = 0×1200 + 0.67×1250 + 1.00×1380 + 0.67×1320 + 0×1400<br>
+          &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; = 0 + 838 + 1380 + 884 + 0 = <span class="hl-blue">3102</span><br>
+          權重總和 = 0 + 0.67 + 1.00 + 0.67 + 0 = <span class="hl-gray">2.34</span><br>
+          <b>Loess 趨勢值 = 3102 ÷ 2.34 = <span class="hl-green">1326</span></b>
+        </div>
+      </div>
+      <div class="insight">對比移動平均：(1200+1250+1380+1320+1400)÷5 = 1310<br>Loess = 1326（3月自己的值1380更有影響力，結果更偏向3月本身）</div>
+    </div>
+  </div>
+</div>
+
+<!-- Panel 3: STL完整步驟 -->
+<div class="panel" id="p3">
+  <div class="title">STL 的完整計算流程（用6個月的資料說明）</div>
+  <div class="insight">STL 是一個「反覆迭代」的過程，大概跑 5-10 輪，每輪都讓趨勢和季節性的估計更準確。這裡展示第一輪。</div>
+
+  <div style="font-size:12px;color:var(--color-text-secondary);margin-bottom:10px">假設月資料（週期=3，代表3個月一個循環，為了計算簡單）：</div>
+  <table class="table" style="margin-bottom:14px">
+    <tr><th>月</th><th>原始值 Y</th><th>月份位置</th></tr>
+    <tr><td>1</td><td>100</td><td>位置A</td></tr>
+    <tr><td>2</td><td>130</td><td>位置B</td></tr>
+    <tr><td>3</td><td>90</td><td>位置C</td></tr>
+    <tr><td>4</td><td>115</td><td>位置A</td></tr>
+    <tr><td>5</td><td>145</td><td>位置B</td></tr>
+    <tr><td>6</td><td>105</td><td>位置C</td></tr>
+  </table>
+
+  <div class="step-row">
+    <div class="step-num">1</div>
+    <div class="step-body">
+      <div style="font-size:13px;font-weight:500;margin-bottom:6px">計算初始趨勢（移動平均，視窗=週期=3）</div>
+      <table class="table" style="margin-bottom:6px">
+        <tr><th>月</th><th>計算</th><th>趨勢 T</th></tr>
+        <tr><td>1</td><td class="hl-gray">—</td><td class="hl-gray">—</td></tr>
+        <tr><td>2</td><td>(100+130+90)÷3</td><td class="hl-blue">107</td></tr>
+        <tr><td>3</td><td>(130+90+115)÷3</td><td class="hl-blue">112</td></tr>
+        <tr><td>4</td><td>(90+115+145)÷3</td><td class="hl-blue">117</td></tr>
+        <tr><td>5</td><td>(115+145+105)÷3</td><td class="hl-blue">122</td></tr>
+        <tr><td>6</td><td class="hl-gray">—</td><td class="hl-gray">—</td></tr>
+      </table>
+    </div>
+  </div>
+
+  <div class="step-row">
+    <div class="step-num">2</div>
+    <div class="step-body">
+      <div style="font-size:13px;font-weight:500;margin-bottom:6px">去趨勢：計算「去趨勢殘差」</div>
+      <div style="font-size:12px;color:var(--color-text-secondary);margin-bottom:6px">去趨勢殘差 = 原始值 − 趨勢值（先跳過兩端沒有值的月份）</div>
+      <table class="table" style="margin-bottom:6px">
+        <tr><th>月</th><th>原始 Y</th><th>趨勢 T</th><th>去趨勢殘差 Y-T</th></tr>
+        <tr><td>2（B）</td><td>130</td><td>107</td><td class="hl-red">+23</td></tr>
+        <tr><td>3（C）</td><td>90</td><td>112</td><td class="hl-red">−22</td></tr>
+        <tr><td>4（A）</td><td>115</td><td>117</td><td class="hl-red">−2</td></tr>
+        <tr><td>5（B）</td><td>145</td><td>122</td><td class="hl-red">+23</td></tr>
+      </table>
+    </div>
+  </div>
+
+  <div class="step-row">
+    <div class="step-num">3</div>
+    <div class="step-body">
+      <div style="font-size:13px;font-weight:500;margin-bottom:6px">估計季節性：同位置取平均</div>
+      <div style="font-size:12px;color:var(--color-text-secondary);margin-bottom:6px">把相同月份位置的「去趨勢殘差」平均起來：</div>
+      <div class="calc-box">
+        位置A：月4的殘差 = −2 → 季節效應A = <span class="hl-red">−2</span>（只有一筆，直接用）<br>
+        位置B：月2=+23，月5=+23 → 季節效應B = (23+23)÷2 = <span class="hl-red">+23</span><br>
+        位置C：月3=−22 → 季節效應C = <span class="hl-red">−22</span>（只有一筆）<br><br>
+        <div style="font-size:11px;color:var(--color-text-secondary)">真實STL這步用Loess對各位置做平滑，這裡簡化為直接平均。</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="step-row">
+    <div class="step-num">4</div>
+    <div class="step-body">
+      <div style="font-size:13px;font-weight:500;margin-bottom:6px">計算最終殘差</div>
+      <div style="font-size:12px;color:var(--color-text-secondary);margin-bottom:6px">殘差 = 原始值 − 趨勢 − 季節性</div>
+      <table class="table">
+        <tr><th>月</th><th>原始</th><th>趨勢</th><th>季節性</th><th>殘差</th></tr>
+        <tr><td>2（B）</td><td>130</td><td>107</td><td>+23</td><td class="hl-gray">130−107−23 = <b>0</b></td></tr>
+        <tr><td>3（C）</td><td>90</td><td>112</td><td>−22</td><td class="hl-gray">90−112−(−22) = <b>0</b></td></tr>
+        <tr><td>4（A）</td><td>115</td><td>117</td><td>−2</td><td class="hl-gray">115−117−(−2) = <b>0</b></td></tr>
+        <tr><td>5（B）</td><td>145</td><td>122</td><td>+23</td><td class="hl-gray">145−122−23 = <b>0</b></td></tr>
+      </table>
+      <div class="insight" style="margin-top:8px">第一輪後殘差幾乎為0，是因為資料非常規律。真實資料有噪音，殘差不為0，STL會繼續迭代讓殘差越來越小。</div>
+    </div>
+  </div>
+</div>
+
+<!-- Panel 4: 互動練習 -->
+<div class="panel" id="p4">
+  <div class="title">⑤ 你來算看看：STL 迷你計算器</div>
+  <div class="insight">輸入6個月的門診數，工具自動幫你分解成趨勢、季節性、殘差，並顯示每一步的計算過程。</div>
+
+  <div class="card">
+    <div style="font-size:13px;font-weight:500;margin-bottom:10px">輸入6個月的資料（或用預設值）</div>
+    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px">
+      <div><div style="font-size:11px;color:var(--color-text-secondary);margin-bottom:3px">1月（A）</div><input type="number" id="v1" value="1000" style="width:100%;font-size:13px;padding:5px 8px"></div>
+      <div><div style="font-size:11px;color:var(--color-text-secondary);margin-bottom:3px">2月（B）</div><input type="number" id="v2" value="1300" style="width:100%;font-size:13px;padding:5px 8px"></div>
+      <div><div style="font-size:11px;color:var(--color-text-secondary);margin-bottom:3px">3月（C）</div><input type="number" id="v3" value="900" style="width:100%;font-size:13px;padding:5px 8px"></div>
+      <div><div style="font-size:11px;color:var(--color-text-secondary);margin-bottom:3px">4月（A）</div><input type="number" id="v4" value="1100" style="width:100%;font-size:13px;padding:5px 8px"></div>
+      <div><div style="font-size:11px;color:var(--color-text-secondary);margin-bottom:3px">5月（B）</div><input type="number" id="v5" value="1450" style="width:100%;font-size:13px;padding:5px 8px"></div>
+      <div><div style="font-size:11px;color:var(--color-text-secondary);margin-bottom:3px">6月（C）</div><input type="number" id="v6" value="850" style="width:100%;font-size:13px;padding:5px 8px"></div>
+    </div>
+    <button onclick="calcSTL()" style="width:100%;padding:8px;font-size:13px;font-weight:500;border-radius:var(--border-radius-md);border:none;background:var(--color-background-info);color:var(--color-text-info);cursor:pointer">計算分解結果</button>
+  </div>
+
+  <div id="result" style="display:none">
+    <div class="title" style="margin-top:4px">計算過程</div>
+
+    <div class="card">
+      <div style="font-size:12px;font-weight:500;margin-bottom:6px">Step 1：移動平均趨勢（視窗=3）</div>
+      <div style="font-size:12px;color:var(--color-text-secondary)" id="step1"></div>
+    </div>
+
+    <div class="card">
+      <div style="font-size:12px;font-weight:500;margin-bottom:6px">Step 2：去趨勢殘差</div>
+      <div style="font-size:12px;color:var(--color-text-secondary)" id="step2"></div>
+    </div>
+
+    <div class="card">
+      <div style="font-size:12px;font-weight:500;margin-bottom:6px">Step 3：季節效應（同位置平均）</div>
+      <div style="font-size:12px;color:var(--color-text-secondary)" id="step3"></div>
+    </div>
+
+    <div class="card" style="border:0.5px solid var(--color-border-info)">
+      <div style="font-size:12px;font-weight:500;margin-bottom:8px">最終結果</div>
+      <div id="final"></div>
+    </div>
+
+    <div class="card" id="anomaly-box" style="display:none;border:0.5px solid var(--color-border-danger)">
+      <div style="font-size:12px;font-weight:500;color:var(--color-text-danger);margin-bottom:6px">⚠️ 偵測到潛在異常點</div>
+      <div style="font-size:12px;color:var(--color-text-secondary)" id="anomaly-msg"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+function show(i){
+  document.querySelectorAll('.panel').forEach((p,j)=>p.classList.toggle('show',i===j));
+  document.querySelectorAll('.nav button').forEach((b,j)=>b.classList.toggle('active',i===j));
+}
+
+function calcSTL(){
+  const vals=[
+    parseFloat(document.getElementById('v1').value),
+    parseFloat(document.getElementById('v2').value),
+    parseFloat(document.getElementById('v3').value),
+    parseFloat(document.getElementById('v4').value),
+    parseFloat(document.getElementById('v5').value),
+    parseFloat(document.getElementById('v6').value),
+  ];
+  if(vals.some(isNaN)){alert('請輸入有效數字');return;}
+
+  // Step 1: 移動平均趨勢（視窗=3）
+  const T=[null, null, null, null, null, null];
+  for(let i=1;i<=4;i++) T[i]=(vals[i-1]+vals[i]+vals[i+1])/3;
+
+  const months=['1月(A)','2月(B)','3月(C)','4月(A)','5月(B)','6月(C)'];
+  let s1='';
+  for(let i=1;i<=4;i++){
+    s1+=`${months[i]}：(${vals[i-1]}+${vals[i]}+${vals[i+1]})÷3 = <span class="hl-blue"><b>${T[i].toFixed(1)}</b></span><br>`;
+  }
+  document.getElementById('step1').innerHTML=s1;
+
+  // Step 2: 去趨勢殘差
+  const DT=[null,null,null,null,null,null];
+  for(let i=1;i<=4;i++) DT[i]=vals[i]-T[i];
+  let s2='';
+  for(let i=1;i<=4;i++){
+    const sign=DT[i]>=0?'+':'';
+    s2+=`${months[i]}：${vals[i]} − ${T[i].toFixed(1)} = <span class="hl-red"><b>${sign}${DT[i].toFixed(1)}</b></span><br>`;
+  }
+  document.getElementById('step2').innerHTML=s2;
+
+  // Step 3: 季節效應（A位置：月1,4；B位置：月2,5；C位置：月3,6）
+  // 但月1,6沒有趨勢值，只用月4(A), 月2和5(B), 月3(C)
+  const SA = DT[3]; // 月4是A位置
+  const SB = (DT[1]+DT[4])/2; // 月2和5是B位置
+  const SC = DT[2]; // 月3是C位置
+  let s3=`位置A（月4）：${DT[3].toFixed(1)} → 季節效應A = <span class="hl-red"><b>${SA.toFixed(1)}</b></span><br>`;
+  s3+=`位置B（月2, 月5）：(${DT[1].toFixed(1)} + ${DT[4].toFixed(1)}) ÷ 2 = <span class="hl-red"><b>${SB.toFixed(1)}</b></span><br>`;
+  s3+=`位置C（月3）：${DT[2].toFixed(1)} → 季節效應C = <span class="hl-red"><b>${SC.toFixed(1)}</b></span>`;
+  document.getElementById('step3').innerHTML=s3;
+
+  // 季節性陣列（對應月份位置）
+  const seas=[SA, SB, SC, SA, SB, SC];
+
+  // 最終殘差
+  let finalHtml='<table class="table"><tr><th>月</th><th>原始</th><th>趨勢</th><th>季節性</th><th>殘差</th><th>說明</th></tr>';
+  const residuals=[];
+  for(let i=0;i<6;i++){
+    const ti=T[i]?T[i].toFixed(1):'—';
+    const ri=T[i]?(vals[i]-T[i]-seas[i]):'—';
+    if(ri!=='—') residuals.push({i,r:ri});
+    const rStr=ri==='—'?'—':`${ri>=0?'+':''}${ri.toFixed(1)}`;
+    const rCls=ri==='—'?'hl-gray':Math.abs(ri)>50?'hl-red':'hl-gray';
+    const note=ri==='—'?'（端點無趨勢值）':Math.abs(ri)>50?'⚠️ 偏大，可能異常':'正常範圍';
+    finalHtml+=`<tr><td>${months[i]}</td><td>${vals[i]}</td><td>${ti}</td><td>${seas[i].toFixed(1)}</td><td class="${rCls}"><b>${rStr}</b></td><td style="font-size:11px;color:var(--color-text-secondary)">${note}</td></tr>`;
+  }
+  finalHtml+='</table>';
+  document.getElementById('final').innerHTML=finalHtml;
+
+  // 異常偵測
+  const anomalies=residuals.filter(x=>Math.abs(x.r)>50);
+  if(anomalies.length>0){
+    document.getElementById('anomaly-box').style.display='block';
+    document.getElementById('anomaly-msg').innerHTML=anomalies.map(x=>`${months[x.i]}的殘差 = ${x.r>=0?'+':''}${x.r.toFixed(1)}（超過±50門檻）→ 可能有異常事件`).join('<br>');
+  } else {
+    document.getElementById('anomaly-box').style.display='none';
+  }
+
+  document.getElementById('result').style.display='block';
+}
+</script>
+</body>
+</html>
